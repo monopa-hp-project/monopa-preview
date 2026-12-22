@@ -1,0 +1,57 @@
+name: 点検して見せる
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 変わったサイトを探す
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh run list -R "$GITHUB_REPOSITORY" -w check.yml -b main -s success -L 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -n "$base" ] && git cat-file -e "$base" 2>/dev/null; then ch=$(git diff --name-only "$base" HEAD -- sites | cut -d/ -f2 | sort -u); else ch=$(ls sites); fi
+          for s in $ch; do [ -d "sites/$s" ] && echo "$s"; done > /tmp/sites || true
+          cat /tmp/sites; echo "n=$(wc -l < /tmp/sites)" >> "$GITHUB_OUTPUT"
+      - name: 日本語の文字を入れる
+        if: steps.find.outputs.n != '0'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk >/dev/null
+      - name: 点検
+        if: steps.find.outputs.n != '0'
+        run: |
+          r=0
+          while read -r s; do
+            if python3 tools/check_site.py "sites/$s"; then python3 tools/shots.py "sites/$s" "/tmp/shots/$s" || r=1; else r=1; fi
+          done < /tmp/sites
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.find.outputs.n != '0'
+        with:
+          name: shots
+          path: /tmp/shots
+          retention-days: 7
+          if-no-files-found: ignore
+      - run: mkdir _site && cp -R index.html sites _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
