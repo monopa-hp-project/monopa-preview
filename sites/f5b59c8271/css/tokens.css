@@ -1,0 +1,55 @@
+/* =========================================================
+   tokens.css — 案件ごとに書き換えるのはこのファイルだけ
+   直接書き換えず、library のスタイルを tools/style.py apply で当てる。
+   当てたあとの微調整はこのファイルで行い、良ければ style.py register で library に貯める
+   ========================================================= */
+:root {
+  /* 色：基本色1＋差し色1＋無彩色 */
+  --c-base:      #14213d;   /* 基本色（見出し・濃い帯） */
+  --c-accent:    #c2410c;   /* 差し色（CTA・強調。面積は1割まで） */
+  --c-accent-ink:#ffffff;   /* 差し色の上の文字（コントラスト4.5:1以上を確認） */
+  --c-ink:       #1a1a1a;   /* 本文 */
+  --c-ink-sub:   #5c5c5c;   /* 補足 */
+  --c-line:      #dcdcd6;   /* 罫線 */
+  --c-bg:        #ffffff;
+  --c-bg-alt:    #f4f4f1;   /* 交互の背景 */
+  --c-bg-dark:   var(--c-base);
+  --c-on-dark:   #ffffff;   /* 濃い帯・フッターの上の文字 */
+
+  /* 書体 */
+  --f-head: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --f-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --f-en:   "Barlow Condensed", "Oswald", var(--f-head);
+  --w-head: 700;
+
+  /* 文字サイズ（これ以外の値を使わない） */
+  --fs-xs:  0.75rem;                        /* 12 */
+  --fs-sm:  0.875rem;                       /* 14 */
+  --fs-md:  clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem); /* 15→17 本文 */
+  --fs-lg:  clamp(1.125rem, 1rem + 0.5vw, 1.375rem);     /* 18→22 */
+  --fs-xl:  clamp(1.375rem, 1.1rem + 1.2vw, 2rem);       /* 22→32 h3 */
+  --fs-2xl: clamp(1.75rem, 1.2rem + 2.4vw, 3rem);        /* 28→48 h2 */
+  --fs-3xl: clamp(2.25rem, 1.4rem + 4.2vw, 4.75rem);     /* 36→76 キャッチ */
+  --fs-num: clamp(3rem, 2rem + 4vw, 5.5rem);             /* 数字で見る */
+
+  /* 余白 */
+  --sp-1: 0.25rem; --sp-2: 0.5rem; --sp-3: 0.75rem; --sp-4: 1rem;
+  --sp-5: 1.5rem;  --sp-6: 2rem;   --sp-7: 3rem;    --sp-8: 4rem;
+  --sp-9: 6rem;    --sp-10: 8rem;
+  --section-y: clamp(4.5rem, 3rem + 6vw, 10rem);  /* セクション上下 72→160 */
+  --gutter: clamp(20px, 5vw, 64px);
+  --w-text: 40em;
+  --w-wide: 1200px;
+
+  /* 形 */
+  --radius: 4px;
+  --radius-lg: 8px;       /* 大きな写真・枠 */
+  --radius-btn: 999px;    /* 堅実トーンなら 4px も可 */
+  --shadow: 0 10px 30px -12px rgb(0 0 0 / 0.18);
+
+  /* 動き */
+  --ease: cubic-bezier(.2,.7,.2,1);
+  --dur: .8s;
+
+  --header-h: 72px;
+}
