@@ -1,0 +1,104 @@
+/* =========================================================
+   award.css — 受賞クラスの部品と、動きの初期状態（motion.js と対）
+   ========================================================= */
+
+/* ---------- 動きの初期状態（JSが読み込まれるまで隠す。4秒で自動解除） ---------- */
+.motion-ready [data-split],
+.motion-ready [data-fade],
+.motion-ready [data-reveal] { opacity: 0; }
+.m-line { display: block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; }
+.m-in { display: inline-block; will-change: transform; }
+.m-in--chars { white-space: nowrap; }
+.m-ch { display: inline-block; will-change: transform; }
+[data-reveal="clip"] { overflow: hidden; }
+[data-parallax] { overflow: hidden; }
+[data-parallax] > img, [data-parallax] > .ph { height: 120%; width: 100%; object-fit: cover; margin-top: -10%; }
+
+/* ---------- オープニング ---------- */
+.loader {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: var(--c-bg-dark); color: var(--c-on-dark);
+}
+.loader__inner { display: flex; gap: .4em; overflow: hidden; font-family: var(--f-en); font-size: clamp(1.25rem, 1rem + 1.5vw, 2rem); letter-spacing: .2em; text-transform: uppercase; }
+.loader__word { display: inline-block; }
+.motion-off .loader { display: none; }
+
+/* ---------- 読み進みバー・ヘッダーの出し入れ ---------- */
+.progress { position: fixed; left: 0; top: 0; z-index: 60; width: 100%; height: 2px; background: var(--c-accent); transform: scaleX(0); transform-origin: left; }
+.site-header { transition: transform .6s cubic-bezier(.16,1,.3,1), background .3s, box-shadow .3s; }
+.site-header.is-hidden { transform: translateY(-100%); }
+
+/* ---------- 巨大な文字 ---------- */
+.display { font-family: var(--f-head); font-weight: var(--w-head); line-height: 1.02; letter-spacing: -.02em; font-feature-settings: "palt"; }
+.display--xl { font-size: clamp(3.25rem, 1rem + 10vw, 11rem); }
+.display--l  { font-size: clamp(2.5rem, 1rem + 6vw, 7rem); }
+.display-en { font-family: var(--f-en); font-weight: 600; line-height: .9; letter-spacing: -.01em; text-transform: uppercase; }
+.outline { color: transparent; -webkit-text-stroke: 1.5px var(--c-ink); } /* currentColor は透明になるので使わない */
+.section--dark .outline { -webkit-text-stroke-color: var(--c-on-dark); }
+.footer-giant, .site-footer { overflow: hidden; }
+.vertical { writing-mode: vertical-rl; text-orientation: mixed; letter-spacing: .2em; }
+.mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--fs-xs); letter-spacing: .08em; }
+
+/* ---------- 横に流れる帯 ---------- */
+.marquee { overflow: hidden; white-space: nowrap; padding-block: var(--sp-6); border-block: 1px solid var(--c-line); }
+.marquee__track { display: inline-flex; gap: .6em; will-change: transform; }
+.marquee__track > * { font-family: var(--f-en); font-weight: 600; font-size: clamp(3rem, 1.5rem + 7vw, 9rem); line-height: 1; text-transform: uppercase; letter-spacing: -.01em; }
+.marquee__track .dot { color: var(--c-accent); }
+.motion-off .marquee__track { animation: none; }
+
+/* ---------- 横に進む区画 ---------- */
+[data-horizontal] { overflow: hidden; }
+.h-track { display: flex; gap: clamp(24px, 3vw, 48px); padding-inline: var(--gutter); will-change: transform; }
+.h-track > * { flex: none; width: min(78vw, 520px); }
+@media (max-width: 1023px) {
+  [data-horizontal] { min-height: auto !important; }
+  .h-track { overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter); padding-bottom: var(--sp-4); scrollbar-width: none; }
+  .h-track::after { content: ""; flex: none; width: 1px; } /* 右端の余白 */
+  .h-track > * { scroll-snap-align: start; }
+}
+
+/* ---------- 積み重なるカード ---------- */
+.stack { display: grid; gap: var(--sp-6); }
+.stack__card { position: sticky; top: calc(var(--header-h) + 24px); transform-origin: center top; border-radius: var(--radius-lg); overflow: hidden; }
+
+/* ---------- 写真の色調を揃える膜・粒子 ---------- */
+.tone { position: relative; }
+.tone::after { content: ""; position: absolute; inset: 0; background: var(--c-base); mix-blend-mode: color; opacity: .25; pointer-events: none; }
+.grain::before {
+  content: ""; position: fixed; inset: -50%; z-index: 90; pointer-events: none; opacity: .06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 伸びる下線のリンク ---------- */
+.u-link { text-decoration: none; background: linear-gradient(currentColor 0 0) 0 100% / 0 1px no-repeat; transition: background-size .6s cubic-bezier(.16,1,.3,1); padding-bottom: 2px; }
+.u-link:hover { background-size: 100% 1px; }
+
+/* ---------- 専用カーソル ---------- */
+.cursor { position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--c-accent); display: grid; place-items: center; transition: width .4s cubic-bezier(.16,1,.3,1), height .4s cubic-bezier(.16,1,.3,1), margin .4s cubic-bezier(.16,1,.3,1), background .3s; mix-blend-mode: normal; }
+.cursor.is-link { width: 48px; height: 48px; margin: -24px 0 0 -24px; background: color-mix(in srgb, var(--c-accent) 25%, transparent); }
+.cursor.is-label { width: 96px; height: 96px; margin: -48px 0 0 -48px; }
+.cursor__label { color: var(--c-accent-ink); font-family: var(--f-en); font-size: 12px; letter-spacing: .15em; opacity: 0; transition: opacity .3s; }
+.cursor.is-label .cursor__label { opacity: 1; }
+@media (pointer: coarse) { .cursor { display: none; } }
+
+/* ---------- 写真の上で少し寄る ---------- */
+.zoom-hover { overflow: hidden; }
+.zoom-hover img { transition: transform 1.2s cubic-bezier(.16,1,.3,1); }
+.zoom-hover:hover img { transform: scale(1.06); }
+
+/* ---------- 動きを止める設定 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .motion-ready [data-split], .motion-ready [data-fade], .motion-ready [data-reveal] { opacity: 1; }
+  .grain::before { display: none; }
+}
+
+/* ---------- なめらかスクロール（Lenis）の決まり ----------
+   base.css の html{scroll-behavior:smooth} が残ると、ScrollTrigger の測り直し（画面の大きさが変わったとき等）で
+   位置を測り損ね、固定区画・横に進む区画の始まりがずれる（2026-12-18 発見）。Lenis が動いている間は切る */
+html.lenis { scroll-behavior: auto !important; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-stopped { overflow: hidden; }
+[data-lenis-prevent] { overscroll-behavior: contain; }
+
+/* 動きを切った設定でも、横のカードに指やトラックパッドで届くように */
+@media (prefers-reduced-motion: reduce) { .h-track { overflow-x: auto; padding-bottom: 24px; } }
