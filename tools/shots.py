@@ -29,7 +29,7 @@ return out.join('\n')})()"""
 
 
 # 遅いパソコンでも同じ絵になるように、時間ではなく「終わったか」で待つ
-OPENED = """new Promise(k=>{const t=performance.now(),f=()=>document.querySelector('[data-loader]')?performance.now()-t>40000?k(false):setTimeout(f,100):k(true);f()})"""
+OPENED = """new Promise(k=>{const t=performance.now(),f=()=>document.querySelector('[data-loader]')?performance.now()-t>90000?k(false):setTimeout(f,100):k(true);f()})"""
 SETTLED = """new Promise(k=>{const t=performance.now();let n=0;const f=()=>{n++;const p=performance.now()-t,w=[...document.images].some(i=>{const r=i.getBoundingClientRect();return r.width>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&!i.complete});
 (p>1300&&n>15&&!w)||p>7000?k(n):requestAnimationFrame(f)};requestAnimationFrame(f)})"""
 
