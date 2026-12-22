@@ -2,8 +2,8 @@
 """誤字脱字の監査。サイトの日本語を全部抜き出し、機械で分かる誤りを出し、監査が済んだ文章を記録する。
 
 使い方:
-  python3 proof.py <site> --out <全文.txt>   全文を書き出し、機械で見つけた疑いを表示
-  python3 proof.py <site> --done             いまの文章を「監査ずみ」として docs/校正記録.json に残す
+  bash 道具/py proof.py <site> --out <全文.txt>   全文を書き出し、機械で見つけた疑いを表示
+  bash 道具/py proof.py <site> --done             いまの文章を「監査ずみ」として docs/校正記録.json に残す
 check_site.py は、記録のあとで文章が変わったページをエラーにする。--done は、作った本人とは別の
 校正の担当（kousei）が全文を読み、指摘を直したあとにだけ付ける。
 """
@@ -55,7 +55,7 @@ def collect(root):
     for d, _, fs in os.walk(root):
         for f in sorted(fs):
             p = os.path.join(d, f)
-            rel = os.path.relpath(p, root)
+            rel = os.path.relpath(p, root).replace(os.sep, "/")
             if f.endswith(".html"):
                 a, b, c = html_lines(open(p, encoding="utf-8").read())
                 out[rel] = a + b + c

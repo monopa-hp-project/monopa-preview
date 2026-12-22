@@ -2,8 +2,8 @@
 """静的サイトの機械チェック（標準ライブラリのみ）。
 
 使い方:
-  python3 check_site.py <siteフォルダ>          作っている間
-  python3 check_site.py <siteフォルダ> --公開前   公開する直前（仮の写真、【要確認】、noindex もエラーにする）
+  bash 道具/py check_site.py <siteフォルダ>          作っている間
+  bash 道具/py check_site.py <siteフォルダ> --公開前   公開する直前（仮の写真、【要確認】、noindex もエラーにする）
 
 見るもの: title / description / canonical / OGP / viewport / lang、title・descriptionの重複、
 h1の数と見出しの段飛ばし、img の alt と width/height、サイト内リンク切れ、href="#"、
@@ -113,7 +113,7 @@ def main(root, final=False):
                     src = fh.read()
                 pg.feed(src)
                 pg.src = src
-                pages[os.path.relpath(p, root)] = pg
+                pages[os.path.relpath(p, root).replace(os.sep, "/")] = pg
 
     if not pages:
         print("HTMLが見つかりません:", root)

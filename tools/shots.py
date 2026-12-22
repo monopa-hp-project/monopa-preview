@@ -2,18 +2,20 @@
 # -*- coding: utf-8 -*-
 """全ページを3つの幅で開き、画面の絵を撮り、はみ出し・文字の切れ・動かない部品を調べる（標準の部品とChromeだけで動く）
 
-使い方: python3 道具/shots.py <サイトのフォルダ> <絵の置き場所> [--幅 1440x900,768x1024,375x812]
+使い方: bash 道具/py shots.py <サイトのフォルダ> <絵の置き場所> [--幅 1440x900,768x1024,375x812]
 出るもの: <ページ>_<幅>.jpg（上から下までを並べた1枚）、<ページ>_<幅>_最初の画面.jpg（原寸）、結果.json。エラーがあれば終了コード 1
 """
-import base64, functools, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time
+import base64, functools, http.server, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 CHROMES = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+           *(os.path.join(os.environ.get(k, ""), p) for p in (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe")
+             for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(k)),
            shutil.which("google-chrome") or "", shutil.which("chromium") or ""]
 PROBE = r"""(()=>{const W=innerWidth,out=[],q=e=>e.tagName.toLowerCase()+(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\s+/)[0]:'');
 if(document.documentElement.scrollWidth>W+1)out.push('E横にはみ出している '+document.documentElement.scrollWidth+'px');
-document.querySelectorAll('img').forEach(i=>{const r=i.getBoundingClientRect();if(i.complete&&!i.naturalWidth&&r.bottom>0&&r.top<innerHeight)out.push('E写真が出ていない '+i.getAttribute('src'))});
+document.querySelectorAll('img').forEach(i=>{const r=i.getBoundingClientRect();if(!i.naturalWidth&&r.width>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<W&&i.checkVisibility({visibilityProperty:true}))out.push('E写真が出ていない '+i.getAttribute('src'))});
 const t=document.createTreeWalker(document.body,4);let n;while(n=t.nextNode()){const s=n.data.trim(),e=n.parentElement;if(s.length<2||/SCRIPT|STYLE|NOSCRIPT|OPTION/.test(e.tagName)||e.closest('[aria-hidden=true],.drawer,.marquee,.loader')||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
 const r=document.createRange();r.selectNodeContents(n);const b=r.getBoundingClientRect();if(b.width<2||b.bottom<0||b.top>innerHeight)continue;
 if((b.right>W+1||b.left<-1)&&!e.closest('[data-horizontal],[style*="--n"],.rail,.day,.stack,table'))out.push('E画面の端で切れている「'+s.slice(0,16)+'」'+q(e));
@@ -26,32 +28,66 @@ const m='W文字が重なっているかもしれない「'+a.innerText.trim().s
 return out.join('\n')})()"""
 
 
-class Chrome:
-    """パイプでChromeと話す（追加の部品を入れなくて済む）"""
+# 遅いパソコンでも同じ絵になるように、時間ではなく「終わったか」で待つ
+OPENED = """new Promise(k=>{const t=performance.now(),f=()=>document.querySelector('[data-loader]')?performance.now()-t>40000?k(false):setTimeout(f,100):k(true);f()})"""
+SETTLED = """new Promise(k=>{const t=performance.now();let n=0;const f=()=>{n++;const p=performance.now()-t,w=[...document.images].some(i=>{const r=i.getBoundingClientRect();return r.width>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&!i.complete});
+(p>1300&&n>60&&!w)||p>12000?k(n):requestAnimationFrame(f)};requestAnimationFrame(f)})"""
 
-    def __init__(self):
-        exe = next((c for c in CHROMES if c and os.path.exists(c)), None)
-        if not exe:
-            sys.exit("Chromeが見つかりません。Google Chromeを入れてください")
-        self.dir = tempfile.mkdtemp(prefix="shots-")
-        import fcntl
-        hi = lambda fd: fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 20)
-        r1, w1 = map(hi, os.pipe())
-        r2, w2 = map(hi, os.pipe())
 
-        def pre():
-            os.dup2(r1, 3)
-            os.dup2(w2, 4)
-        self.p = subprocess.Popen([exe, "--headless=new", "--remote-debugging-pipe", "--hide-scrollbars", "--no-first-run", "--no-sandbox" if sys.platform == "linux" else "--no-default-browser-check",
-                                   "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
-                                   "--disable-backgrounding-occluded-windows", f"--user-data-dir={self.dir}", "about:blank"],
-                                  preexec_fn=pre, close_fds=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        os.close(r1), os.close(w2)
-        self.w, self.r = w1, os.fdopen(r2, "rb", 0)
-        self.n, self.wait, self.events, self.lock = 0, {}, {}, threading.Lock()
-        threading.Thread(target=self._read, daemon=True).start()
+class Socket:
+    """Windowsではパイプが使えないので、同じパソコンの中だけの通信（WebSocket）で話す"""
 
-    def _read(self):
+    def __init__(self, port, path):
+        self.s = socket.create_connection(("127.0.0.1", port), 30)
+        self.s.settimeout(None)
+        self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        self.f = self.s.makefile("rb")
+        if b" 101 " not in self.f.readline():
+            raise RuntimeError("Chromeにつながらない")
+        while self.f.readline().strip():
+            pass
+
+    def _frame(self, op, d):
+        n, k = len(d), os.urandom(4)
+        h = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else b"\xfe" + n.to_bytes(2, "big") if n < 65536 else b"\xff" + n.to_bytes(8, "big"))
+        m = (int.from_bytes(d, "big") ^ int.from_bytes((k * (n // 4 + 1))[:n], "big")).to_bytes(n, "big") if n else b""
+        self.s.sendall(h + k + m)
+
+    def send(self, d):
+        self._frame(1, d)
+
+    def messages(self):
+        buf = b""
+        while True:
+            h = self.f.read(2)
+            if len(h) < 2:
+                return
+            op, n = h[0] & 15, h[1] & 127
+            if n > 125:
+                n = int.from_bytes(self.f.read(2 if n == 126 else 8), "big")
+            d = self.f.read(n)
+            if op == 8:
+                return
+            if op == 9:
+                self._frame(10, d)
+            elif op < 3:
+                buf += d
+                if h[0] & 128:
+                    yield buf
+                    buf = b""
+
+
+class Pipe:
+    def __init__(self, w, r):
+        self.w, self.r = w, os.fdopen(r, "rb", 0)
+
+    def send(self, d):
+        d += b"\0"
+        while d:
+            d = d[os.write(self.w, d):]
+
+    def messages(self):
         buf = b""
         while True:
             d = self.r.read(1 << 16)
@@ -60,14 +96,61 @@ class Chrome:
             buf += d
             while b"\0" in buf:
                 m, buf = buf.split(b"\0", 1)
-                m = json.loads(m)
-                if "id" in m:
-                    e = self.wait.get(m["id"])
-                    if e:
-                        e[1] = m
-                        e[0].set()
-                elif m.get("method") in ("Runtime.exceptionThrown", "Page.loadEventFired"):
-                    self.events.setdefault(m.get("sessionId"), []).append(m)
+                yield m
+
+
+class Chrome:
+    """Chromeを動かす（追加の部品を入れなくて済む）"""
+
+    def __init__(self):
+        exe = next((c for c in CHROMES if c and os.path.exists(c)), None)
+        if not exe:
+            sys.exit("Chromeが見つかりません。Google Chromeを入れてください")
+        self.dir = tempfile.mkdtemp(prefix="shots-")
+        win = os.name == "nt"
+        cmd = [exe, "--headless=new", "--remote-debugging-port=0" if win else "--remote-debugging-pipe", "--hide-scrollbars", "--no-first-run",
+               "--no-sandbox" if sys.platform == "linux" else "--no-default-browser-check",
+               "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+               "--disable-backgrounding-occluded-windows", f"--user-data-dir={self.dir}", "about:blank"]
+        null = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if win:
+            self.p = subprocess.Popen(cmd, **null)
+            memo = os.path.join(self.dir, "DevToolsActivePort")
+            for _ in range(300):
+                try:
+                    port, path = open(memo).read().split("\n")[:2]
+                    break
+                except (OSError, ValueError):
+                    time.sleep(.1)
+            else:
+                self.p.kill()
+                sys.exit("Chromeを始められませんでした。もう一度試してください")
+            self.io = Socket(int(port), path.strip())
+        else:
+            import fcntl
+            hi = lambda fd: fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 20)
+            r1, w1 = map(hi, os.pipe())
+            r2, w2 = map(hi, os.pipe())
+
+            def pre():
+                os.dup2(r1, 3)
+                os.dup2(w2, 4)
+            self.p = subprocess.Popen(cmd, preexec_fn=pre, close_fds=False, **null)
+            os.close(r1), os.close(w2)
+            self.io = Pipe(w1, r2)
+        self.n, self.wait, self.events, self.lock = 0, {}, {}, threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for m in self.io.messages():
+            m = json.loads(m)
+            if "id" in m:
+                e = self.wait.get(m["id"])
+                if e:
+                    e[1] = m
+                    e[0].set()
+            elif m.get("method") in ("Runtime.exceptionThrown", "Page.loadEventFired"):
+                self.events.setdefault(m.get("sessionId"), []).append(m)
 
     def call(self, method, session=None, **params):
         with self.lock:
@@ -77,9 +160,7 @@ class Chrome:
             m = {"id": i, "method": method, "params": params}
             if session:
                 m["sessionId"] = session
-            d = json.dumps(m).encode() + b"\0"
-            while d:
-                d = d[os.write(self.w, d):]
+            self.io.send(json.dumps(m).encode())
         if not e[0].wait(60):
             raise RuntimeError("Chromeが答えない: " + method)
         self.wait.pop(i)
@@ -93,6 +174,8 @@ class Chrome:
         self.call("Page.enable", s)
         self.call("Runtime.enable", s)
         self.call("Emulation.setDeviceMetricsOverride", s, width=w, height=h, deviceScaleFactor=1, mobile=touch)
+        # パソコンの「アニメーション効果」が切れていても、動く状態で見る
+        self.call("Emulation.setEmulatedMedia", s, features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
         return t, s
 
     def ev(self, s, x):
@@ -122,14 +205,17 @@ def page(c, base, out, name, w, h):
             if any(m["method"] == "Page.loadEventFired" for m in c.events.get(s, [])):
                 break
             time.sleep(.1)
-        time.sleep(3)
+        time.sleep(1)
+        if not c.ev(s, OPENED):
+            found.append("E始まりの演出が終わらない")
+        time.sleep(1.5)
         H = c.ev(s, "document.documentElement.scrollHeight") or h
         n = min(24, -(-H // h))
         shots = []
         for i in range(n):
             y = round((H - h) * i / max(1, n - 1))
             c.ev(s, f"window.__lenis?__lenis.scrollTo({y},{{immediate:true,force:true}}):scrollTo({{top:{y},behavior:'instant'}})")
-            time.sleep(1.3)
+            c.ev(s, SETTLED)
             found += [x for x in (c.ev(s, PROBE) or "").split("\n") if x]
             img = c.shot(s)
             if i == 0 and w != 768:
@@ -171,7 +257,7 @@ def run(site, out, sizes="1440x900,768x1024,375x812"):
     c = Chrome()
     try:
         jobs = [(p, *map(int, z.split("x"))) for p in pages for z in sizes.split(",")]
-        with ThreadPoolExecutor(4) as ex:
+        with ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 4) // 2))) as ex:
             res = list(ex.map(lambda j: page(c, f"http://127.0.0.1:{srv.server_port}", out, *j), jobs))
     finally:
         c.close()
