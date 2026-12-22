@@ -31,7 +31,7 @@ return out.join('\n')})()"""
 # 遅いパソコンでも同じ絵になるように、時間ではなく「終わったか」で待つ
 OPENED = """new Promise(k=>{const t=performance.now(),f=()=>document.querySelector('[data-loader]')?performance.now()-t>40000?k(false):setTimeout(f,100):k(true);f()})"""
 SETTLED = """new Promise(k=>{const t=performance.now();let n=0;const f=()=>{n++;const p=performance.now()-t,w=[...document.images].some(i=>{const r=i.getBoundingClientRect();return r.width>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&!i.complete});
-(p>1300&&n>60&&!w)||p>12000?k(n):requestAnimationFrame(f)};requestAnimationFrame(f)})"""
+(p>1300&&n>15&&!w)||p>7000?k(n):requestAnimationFrame(f)};requestAnimationFrame(f)})"""
 
 
 class Socket:
@@ -110,7 +110,7 @@ class Chrome:
         win = os.name == "nt"
         cmd = [exe, "--headless=new", "--remote-debugging-port=0" if win else "--remote-debugging-pipe", "--hide-scrollbars", "--no-first-run",
                "--no-sandbox" if sys.platform == "linux" else "--no-default-browser-check",
-               "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+               *([] if win else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                "--disable-backgrounding-occluded-windows", f"--user-data-dir={self.dir}", "about:blank"]
         null = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if win:
@@ -161,7 +161,7 @@ class Chrome:
             if session:
                 m["sessionId"] = session
             self.io.send(json.dumps(m).encode())
-        if not e[0].wait(60):
+        if not e[0].wait(120):
             raise RuntimeError("Chromeが答えない: " + method)
         self.wait.pop(i)
         if "error" in e[1]:
@@ -197,6 +197,16 @@ class Chrome:
 
 
 def page(c, base, out, name, w, h):
+    """重くて止まったときは、1回だけやり直す"""
+    for again in (True, False):
+        try:
+            return look(c, base, out, name, w, h)
+        except RuntimeError:
+            if not again or c.p.poll() is not None:
+                raise SystemExit(f"{name}（{w}px）の絵が撮れませんでした。ほかの重いアプリを閉じて、もう一度試してください")
+
+
+def look(c, base, out, name, w, h):
     t, s = c.open(w, h, w < 1100)
     found = []
     try:
@@ -257,7 +267,7 @@ def run(site, out, sizes="1440x900,768x1024,375x812"):
     c = Chrome()
     try:
         jobs = [(p, *map(int, z.split("x"))) for p in pages for z in sizes.split(",")]
-        with ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 4) // 2))) as ex:
+        with ThreadPoolExecutor(4 if os.name != "nt" else max(1, min(3, (os.cpu_count() or 2) // 4))) as ex:
             res = list(ex.map(lambda j: page(c, f"http://127.0.0.1:{srv.server_port}", out, *j), jobs))
     finally:
         c.close()
